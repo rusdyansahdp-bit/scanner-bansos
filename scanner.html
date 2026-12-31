@@ -6,7 +6,40 @@
 <script>
 let scanner=null,running=false,sent=false;const qs=new URLSearchParams(location.search);const parentOrigin=qs.get('parentOrigin')||'';const statusEl=document.getElementById('status');
 function status(t,e){statusEl.textContent=t;statusEl.classList.toggle('error',!!e)}
-function sendToParent(type,payload){let origin='';try{origin=new URL(parentOrigin).origin}catch(e){}if(!origin||!/^https:\/\/(script\.google\.com|([a-z0-9-]+\.)*script\.googleusercontent\.com)$/i.test(origin)){status('Alamat aplikasi pemanggil tidak valid. Tutup halaman ini dan buka pemindai dari aplikasi.',true);return false}if(window.opener&&!window.opener.closed){window.opener.postMessage(Object.assign({type},payload||{}),origin);return true}status('Aplikasi asal tidak ditemukan. Pastikan pemindai dibuka dari tombol di aplikasi.',true);return false}
+function sendToParent(type,payload){
+  let origin='';
+  try {
+    const u=new URL(parentOrigin);
+    const h=u.hostname.toLowerCase();
+
+    const valid =
+      u.protocol==='https:' &&
+      (
+        h==='script.google.com' ||
+        h==='script.googleusercontent.com' ||
+        h.endsWith('.script.googleusercontent.com') ||
+        h.endsWith('-script.googleusercontent.com')
+      );
+
+    if(valid) origin=u.origin;
+  } catch(e){}
+
+  if(!origin){
+    status('Alamat aplikasi pemanggil tidak valid. Tutup halaman ini dan buka pemindai dari aplikasi.',true);
+    return false;
+  }
+
+  if(window.opener&&!window.opener.closed){
+    window.opener.postMessage(
+      Object.assign({type},payload||{}),
+      origin
+    );
+    return true;
+  }
+
+  status('Aplikasi asal tidak ditemukan. Pastikan pemindai dibuka dari tombol di aplikasi.',true);
+  return false;
+}
 async function startCamera(){if(running||sent)return;const btn=document.getElementById('startBtn');btn.disabled=true;status('Meminta izin kamera dan menyiapkan pemindai...');try{if(typeof Html5Qrcode==='undefined')throw new Error('Library pemindai gagal dimuat. Periksa koneksi internet.');if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Browser tidak menyediakan akses kamera. Pastikan halaman dibuka melalui HTTPS.');if(!scanner)scanner=new Html5Qrcode('reader',{verbose:false});await scanner.start({facingMode:{ideal:'environment'}},{fps:12,qrbox:(w,h)=>({width:Math.max(180,Math.min(280,w-24)),height:Math.max(180,Math.min(280,h-24))}),aspectRatio:1},async decoded=>{if(sent)return;sent=true;status('QR berhasil dibaca. Mengirim kode ke aplikasi...');try{await scanner.stop();running=false}catch(e){}const ok=sendToParent('MONEV_BARCODE_SCANNED',{code:String(decoded||'').trim()});if(ok){status('Berhasil. Kembali ke tab aplikasi Database Bansos.');setTimeout(()=>window.close(),700)}},()=>{});running=true;status('Kamera aktif. Arahkan ke QR barcode.')}catch(e){const msg=e&&e.message?e.message:String(e);status('Kamera belum dapat dibuka: '+msg+' Pastikan izin kamera browser diizinkan dan tidak sedang digunakan aplikasi lain.',true);sendToParent('MONEV_SCANNER_ERROR',{message:msg})}finally{btn.disabled=false}}
 async function closePage(){if(scanner&&running){try{await scanner.stop()}catch(e){}}window.close()}
 </script></body></html>
