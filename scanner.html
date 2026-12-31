@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -45,13 +46,26 @@ h1{
 
 #reader{
   width:100%;
+  min-height:280px;
   overflow:hidden;
   border-radius:12px;
-  margin-top:14px
+  margin-top:14px;
+  background:#101828;
+}
+
+#reader__scan_region{
+  width:100%;
+  min-height:260px;
 }
 
 #reader video{
-  border-radius:12px
+  display:block!important;
+  width:100%!important;
+  max-width:100%!important;
+  min-height:260px;
+  height:auto!important;
+  object-fit:cover;
+  border-radius:12px;
 }
 
 button{
@@ -90,6 +104,7 @@ button:disabled{
 </head>
 
 <body>
+
 <main>
 <section class="card">
 
@@ -102,7 +117,7 @@ Setelah terbaca, hasil dikirim kembali ke aplikasi Database Bansos.
 
 <div id="reader"></div>
 
-<button id="startBtn" onclick="startCamera()">
+<button id="startBtn" onclick="startCamera(true)">
 Aktifkan Kamera
 </button>
 
@@ -123,6 +138,7 @@ let running=false;
 let sent=false;
 let starting=false;
 let pendingStart=false;
+let startAttempt=0;
 
 const qs=new URLSearchParams(location.search);
 const parentOrigin=qs.get('parentOrigin')||'';
@@ -148,7 +164,6 @@ function getAllowedParentOrigin(){
     );
 
     return valid?u.origin:'';
-
   }catch(e){
     return '';
   }
@@ -158,10 +173,7 @@ function sendToParent(type,payload){
   const origin=getAllowedParentOrigin();
 
   if(!origin){
-    status(
-      'Alamat aplikasi pemanggil tidak valid. Tutup halaman ini dan buka pemindai dari aplikasi.',
-      true
-    );
+    status('Alamat aplikasi pemanggil tidak valid. Buka pemindai dari aplikasi.',true);
     return false;
   }
 
@@ -173,52 +185,75 @@ function sendToParent(type,payload){
     return true;
   }
 
-  status(
-    'Aplikasi asal tidak ditemukan. Pastikan pemindai dibuka dari tombol di aplikasi.',
-    true
-  );
-
+  status('Aplikasi asal tidak ditemukan. Buka pemindai dari aplikasi.',true);
   return false;
 }
 
+/* Membersihkan kamera dan instance lama */
 async function stopCamera(){
-  if(scanner&&running){
+
+  const oldScanner=scanner;
+
+  scanner=null;
+  running=false;
+
+  if(oldScanner){
     try{
-      await scanner.stop();
+      await oldScanner.stop();
+    }catch(e){}
+
+    try{
+      await oldScanner.clear();
     }catch(e){}
   }
 
-  running=false;
+  const reader=document.getElementById('reader');
+
+  if(reader){
+    reader.innerHTML='';
+  }
 }
 
-async function startCamera(){
-  if(running||starting||sent)return;
+/* Memulai kamera dengan instance baru */
+async function startCamera(fromButton){
+
+  if(sent||starting||running)return;
+
+  if(document.visibilityState!=='visible'){
+    pendingStart=true;
+    status('Menunggu tab pemindai aktif...');
+    return;
+  }
 
   starting=true;
-  startBtn.disabled=true;
+  pendingStart=false;
 
-  status('Meminta izin kamera dan menyiapkan pemindai...');
+  startBtn.disabled=true;
+  status('Mengaktifkan kamera...');
+
+  const attempt=++startAttempt;
 
   try{
 
     if(typeof Html5Qrcode==='undefined'){
-      throw new Error(
-        'Library pemindai gagal dimuat. Periksa koneksi internet.'
-      );
+      throw new Error('Library pemindai gagal dimuat.');
     }
 
-    if(
-      !navigator.mediaDevices||
-      !navigator.mediaDevices.getUserMedia
-    ){
-      throw new Error(
-        'Browser tidak menyediakan akses kamera. Pastikan halaman dibuka melalui HTTPS.'
-      );
+    if(!navigator.mediaDevices||
+       !navigator.mediaDevices.getUserMedia){
+      throw new Error('Browser tidak menyediakan akses kamera.');
     }
 
-    if(!scanner){
-      scanner=new Html5Qrcode('reader',{verbose:false});
+    if(scanner){
+      await stopCamera();
     }
+
+    /* Pastikan elemen reader benar-benar bersih */
+    document.getElementById('reader').innerHTML='';
+
+    scanner=new Html5Qrcode('reader',{
+      verbose:false
+    });
 
     await scanner.start(
       {facingMode:'environment'},
@@ -237,9 +272,7 @@ async function startCamera(){
 
         sent=true;
 
-        status(
-          'QR berhasil dibaca. Menghentikan kamera dan mengirim kode ke aplikasi...'
-        );
+        status('QR berhasil dibaca. Mengirim ke aplikasi...');
 
         await stopCamera();
 
@@ -255,18 +288,14 @@ async function startCamera(){
           startBtn.textContent='QR Terkirim';
           startBtn.disabled=true;
 
-          // Kembalikan fokus ke aplikasi induk.
           try{
             window.opener.focus();
           }catch(e){}
 
-          // Tutup tab scanner setelah kode berhasil dikirim.
-          setTimeout(()=>{
-  try{
-    window.open('','_self');
-    window.close();
-  }catch(e){}
-},300);
+          /*
+           * Tab ditutup oleh halaman aplikasi induk
+           * setelah menerima hasil scan.
+           */
 
         }else{
 
@@ -279,9 +308,31 @@ async function startCamera(){
       ()=>{}
     );
 
+    if(attempt!==startAttempt||sent)return;
+
     running=true;
 
+    /* Paksa video tampil dan berjalan */
+    const video=document.querySelector('#reader video');
+
+    if(video){
+
+      video.setAttribute('playsinline','');
+      video.setAttribute('webkit-playsinline','');
+
+      video.muted=true;
+      video.autoplay=true;
+
+      try{
+        await video.play();
+      }catch(e){
+        console.log('Video play:',e);
+      }
+    }
+
     status('Kamera aktif. Arahkan ke QR barcode.');
+
+    startBtn.textContent='Kamera Aktif';
 
   }catch(e){
 
@@ -291,7 +342,7 @@ async function startCamera(){
 
     status(
       'Kamera belum dapat dibuka: '+msg+
-      ' Pastikan izin kamera browser diizinkan dan tidak sedang digunakan aplikasi lain.',
+      ' Pastikan izin kamera diizinkan.',
       true
     );
 
@@ -306,12 +357,15 @@ async function startCamera(){
 
     if(!sent){
       startBtn.disabled=false;
-      startBtn.textContent='Aktifkan Kamera';
+
+      if(!running){
+        startBtn.textContent='Aktifkan Kamera';
+      }
     }
   }
 }
 
-// Menerima perintah scan berikutnya jika tab masih terbuka.
+/* Perintah dari aplikasi untuk scan berikutnya */
 window.addEventListener('message',async ev=>{
 
   const origin=getAllowedParentOrigin();
@@ -322,10 +376,6 @@ window.addEventListener('message',async ev=>{
 
   if(data.type==='MONEV_PREPARE_NEXT_SCAN'){
 
-    if(running){
-      await stopCamera();
-    }
-
     sent=false;
     pendingStart=true;
 
@@ -334,53 +384,91 @@ window.addEventListener('message',async ev=>{
 
     status('Menyiapkan kamera untuk penerima berikutnya...');
 
+    await stopCamera();
+
     if(document.visibilityState==='visible'){
-      pendingStart=false;
-      startCamera();
+
+      setTimeout(()=>{
+
+        if(
+          document.visibilityState==='visible'&&
+          !sent&&!running&&!starting
+        ){
+          startCamera(false);
+        }
+
+      },500);
     }
   }
-
 });
 
-// Jika tab kembali terlihat, coba aktifkan kamera lagi.
-document.addEventListener('visibilitychange',()=>{
+/* Aktifkan ketika tab benar-benar tampil */
+function resumeCamera(){
 
   if(
     document.visibilityState==='visible'&&
     pendingStart&&
-    !sent&&
-    !running&&
-    !starting
+    !sent&&!running&&!starting
   ){
-    pendingStart=false;
-    startCamera();
-  }
 
+    setTimeout(()=>{
+
+      if(
+        document.visibilityState==='visible'&&
+        pendingStart&&
+        !sent&&!running&&!starting
+      ){
+        startCamera(false);
+      }
+
+    },500);
+  }
+}
+
+document.addEventListener(
+  'visibilitychange',
+  resumeCamera
+);
+
+window.addEventListener('pageshow',()=>{
+  if(!running&&!starting&&!sent){
+    pendingStart=true;
+    resumeCamera();
+  }
 });
 
-// Saat tab baru dibuka dari tombol aplikasi, langsung coba kamera.
+window.addEventListener('focus',resumeCamera);
+
+/* Kamera otomatis saat halaman pertama dibuka */
 window.addEventListener('load',()=>{
+
+  pendingStart=true;
 
   setTimeout(()=>{
 
-    if(!sent&&!running&&!starting){
-      startCamera();
+    if(
+      document.visibilityState==='visible'&&
+      !sent&&!running&&!starting
+    ){
+      startCamera(false);
     }
 
-  },250);
-
+  },500);
 });
 
 async function closePage(){
 
+  sent=true;
+
   await stopCamera();
+
+  try{
+    window.opener.focus();
+  }catch(e){}
 
   window.close();
 
-  status(
-    'Kamera dihentikan. Anda dapat kembali ke tab aplikasi Database Bansos.'
-  );
-
+  status('Kamera dihentikan.');
 }
 </script>
 
