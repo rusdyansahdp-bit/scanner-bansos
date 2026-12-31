@@ -262,10 +262,11 @@ async function startCamera(){
 
           // Tutup tab scanner setelah kode berhasil dikirim.
           setTimeout(()=>{
-            try{
-              window.close();
-            }catch(e){}
-          },300);
+  try{
+    window.open('','_self');
+    window.close();
+  }catch(e){}
+},300);
 
         }else{
 
