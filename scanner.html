@@ -33,7 +33,7 @@ button:disabled{opacity:.55}
 </section>
 </main>
 <script>
-let scanner=null,running=false,sent=false,starting=false;
+let scanner=null,running=false,sent=false,starting=false,pendingStart=false;
 const qs=new URLSearchParams(location.search);
 const parentOrigin=qs.get('parentOrigin')||'';
 const statusEl=document.getElementById('status');
@@ -98,9 +98,11 @@ async function startCamera(){
         await stopCamera();
         const ok=sendToParent('MONEV_BARCODE_SCANNED',{code:String(decoded||'').trim()});
         if(ok){
-          status('QR berhasil dikirim. Kembali ke aplikasi. Untuk scan berikutnya, tekan Scan Penerima Berikutnya, kembali ke tab ini, lalu tekan Aktifkan Kamera.');
-          startBtn.textContent='Siap untuk Scan Berikutnya';
-          startBtn.disabled=false;
+          status('QR berhasil dikirim. Data penerima tampil di aplikasi. Tab pemindai tetap terbuka untuk scan berikutnya.');
+          startBtn.textContent='Menunggu Scan Berikutnya';
+          startBtn.disabled=true;
+          // Coba tampilkan kembali aplikasi induk tanpa menutup tab pemindai.
+          try{window.opener.focus();}catch(e){}
         }else{
           sent=false;
           startBtn.disabled=false;
@@ -127,9 +129,20 @@ window.addEventListener('message',async ev=>{
   if(data.type==='MONEV_PREPARE_NEXT_SCAN'){
     if(running)await stopCamera();
     sent=false;
-    startBtn.textContent='Aktifkan Kamera';
-    startBtn.disabled=false;
-    status('Siap scan penerima berikutnya. Tekan tombol Aktifkan Kamera pada halaman ini untuk menyalakan kamera.');
+    pendingStart=true;
+    startBtn.textContent='Menyiapkan Kamera...';
+    startBtn.disabled=true;
+    status('Menyiapkan kamera untuk penerima berikutnya...');
+    if(document.visibilityState==='visible'){
+      pendingStart=false;
+      startCamera();
+    }
+  }
+});
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible' && pendingStart && !sent && !running && !starting){
+    pendingStart=false;
+    startCamera();
   }
 });
 async function closePage(){
