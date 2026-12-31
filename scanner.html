@@ -98,9 +98,9 @@ async function startCamera(){
         await stopCamera();
         const ok=sendToParent('MONEV_BARCODE_SCANNED',{code:String(decoded||'').trim()});
         if(ok){
-          status('QR berhasil dikirim. Kembali ke aplikasi, selesaikan konfirmasi, lalu tekan Buka Kamera Pemindai untuk scan berikutnya.');
+          status('QR berhasil dikirim. Kembali ke aplikasi. Untuk scan berikutnya, tekan Scan Penerima Berikutnya, kembali ke tab ini, lalu tekan Aktifkan Kamera.');
           startBtn.textContent='Siap untuk Scan Berikutnya';
-          startBtn.disabled=true;
+          startBtn.disabled=false;
         }else{
           sent=false;
           startBtn.disabled=false;
@@ -124,13 +124,12 @@ window.addEventListener('message',async ev=>{
   const origin=getAllowedParentOrigin();
   if(!origin||ev.origin!==origin)return;
   const data=ev.data||{};
-  if(data.type==='MONEV_START_NEXT_SCAN'){
+  if(data.type==='MONEV_PREPARE_NEXT_SCAN'){
     if(running)await stopCamera();
     sent=false;
-    startBtn.textContent='Mengaktifkan Kamera...';
-    startBtn.disabled=true;
-    status('Menyiapkan kamera untuk penerima berikutnya...');
-    await startCamera();
+    startBtn.textContent='Aktifkan Kamera';
+    startBtn.disabled=false;
+    status('Siap scan penerima berikutnya. Tekan tombol Aktifkan Kamera pada halaman ini untuk menyalakan kamera.');
   }
 });
 async function closePage(){
