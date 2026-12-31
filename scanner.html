@@ -4,38 +4,129 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pemindai QR Bansos</title>
+
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#f3f6fa;color:#1d2939;font-family:Arial,sans-serif}
-main{max-width:560px;margin:0 auto;padding:20px}
-.card{background:#fff;border:1px solid #e4e7ec;border-radius:16px;padding:18px;box-shadow:0 3px 12px #1018280a}
-h1{font-size:22px;margin:4px 0 8px}
-.sub{color:#667085;font-size:14px;line-height:1.5;margin:0 0 18px}
-#reader{width:100%;overflow:hidden;border-radius:12px;margin-top:14px}
-#reader video{border-radius:12px}
-button{width:100%;border:0;border-radius:10px;padding:14px;margin-top:12px;background:#176b4d;color:white;font-size:16px;font-weight:700}
-button.secondary{background:#475467}
-button:disabled{opacity:.55}
-.status{margin-top:12px;padding:12px;border-radius:9px;background:#f2f4f7;font-size:14px;line-height:1.5}
-.error{color:#b42318}
+
+body{
+  margin:0;
+  background:#f3f6fa;
+  color:#1d2939;
+  font-family:Arial,sans-serif
+}
+
+main{
+  max-width:560px;
+  margin:0 auto;
+  padding:20px
+}
+
+.card{
+  background:#fff;
+  border:1px solid #e4e7ec;
+  border-radius:16px;
+  padding:18px;
+  box-shadow:0 3px 12px #1018280a
+}
+
+h1{
+  font-size:22px;
+  margin:4px 0 8px
+}
+
+.sub{
+  color:#667085;
+  font-size:14px;
+  line-height:1.5;
+  margin:0 0 18px
+}
+
+#reader{
+  width:100%;
+  overflow:hidden;
+  border-radius:12px;
+  margin-top:14px
+}
+
+#reader video{
+  border-radius:12px
+}
+
+button{
+  width:100%;
+  border:0;
+  border-radius:10px;
+  padding:14px;
+  margin-top:12px;
+  background:#176b4d;
+  color:white;
+  font-size:16px;
+  font-weight:700
+}
+
+button.secondary{
+  background:#475467
+}
+
+button:disabled{
+  opacity:.55
+}
+
+.status{
+  margin-top:12px;
+  padding:12px;
+  border-radius:9px;
+  background:#f2f4f7;
+  font-size:14px;
+  line-height:1.5
+}
+
+.error{
+  color:#b42318
+}
 </style>
 </head>
+
 <body>
 <main>
 <section class="card">
+
 <h1>Pemindai QR Barcode Bansos</h1>
-<p class="sub">Arahkan kamera belakang ke QR pada kartu penerima. Setelah terbaca, hasil dikirim kembali ke aplikasi Database Bansos.</p>
+
+<p class="sub">
+Arahkan kamera belakang ke QR pada kartu penerima.
+Setelah terbaca, hasil dikirim kembali ke aplikasi Database Bansos.
+</p>
+
 <div id="reader"></div>
-<button id="startBtn" onclick="startCamera()">Aktifkan Kamera</button>
-<button class="secondary" onclick="closePage()">Kembali ke Aplikasi</button>
-<div id="status" class="status">Tekan Aktifkan Kamera dan izinkan akses kamera jika diminta.</div>
+
+<button id="startBtn" onclick="startCamera()">
+Aktifkan Kamera
+</button>
+
+<button class="secondary" onclick="closePage()">
+Kembali ke Aplikasi
+</button>
+
+<div id="status" class="status">
+Menyiapkan pemindai...
+</div>
+
 </section>
 </main>
+
 <script>
-let scanner=null,running=false,sent=false,starting=false,pendingStart=false;
+let scanner=null;
+let running=false;
+let sent=false;
+let starting=false;
+let pendingStart=false;
+
 const qs=new URLSearchParams(location.search);
 const parentOrigin=qs.get('parentOrigin')||'';
+
 const statusEl=document.getElementById('status');
 const startBtn=document.getElementById('startBtn');
 
@@ -43,113 +134,254 @@ function status(t,e){
   statusEl.textContent=t;
   statusEl.classList.toggle('error',!!e);
 }
+
 function getAllowedParentOrigin(){
   try{
     const u=new URL(parentOrigin);
     const h=u.hostname.toLowerCase();
+
     const valid=u.protocol==='https:'&&(
       h==='script.google.com'||
       h==='script.googleusercontent.com'||
       h.endsWith('.script.googleusercontent.com')||
       h.endsWith('-script.googleusercontent.com')
     );
+
     return valid?u.origin:'';
-  }catch(e){return '';}
+
+  }catch(e){
+    return '';
+  }
 }
+
 function sendToParent(type,payload){
   const origin=getAllowedParentOrigin();
+
   if(!origin){
-    status('Alamat aplikasi pemanggil tidak valid. Tutup halaman ini dan buka pemindai dari aplikasi.',true);
+    status(
+      'Alamat aplikasi pemanggil tidak valid. Tutup halaman ini dan buka pemindai dari aplikasi.',
+      true
+    );
     return false;
   }
+
   if(window.opener&&!window.opener.closed){
-    window.opener.postMessage(Object.assign({type},payload||{}),origin);
+    window.opener.postMessage(
+      Object.assign({type},payload||{}),
+      origin
+    );
     return true;
   }
-  status('Aplikasi asal tidak ditemukan. Pastikan pemindai dibuka dari tombol di aplikasi.',true);
+
+  status(
+    'Aplikasi asal tidak ditemukan. Pastikan pemindai dibuka dari tombol di aplikasi.',
+    true
+  );
+
   return false;
 }
+
 async function stopCamera(){
   if(scanner&&running){
-    try{await scanner.stop();}catch(e){}
+    try{
+      await scanner.stop();
+    }catch(e){}
   }
+
   running=false;
 }
+
 async function startCamera(){
   if(running||starting||sent)return;
+
   starting=true;
   startBtn.disabled=true;
+
   status('Meminta izin kamera dan menyiapkan pemindai...');
+
   try{
-    if(typeof Html5Qrcode==='undefined')throw new Error('Library pemindai gagal dimuat. Periksa koneksi internet.');
-    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Browser tidak menyediakan akses kamera. Pastikan halaman dibuka melalui HTTPS.');
-    if(!scanner)scanner=new Html5Qrcode('reader',{verbose:false});
+
+    if(typeof Html5Qrcode==='undefined'){
+      throw new Error(
+        'Library pemindai gagal dimuat. Periksa koneksi internet.'
+      );
+    }
+
+    if(
+      !navigator.mediaDevices||
+      !navigator.mediaDevices.getUserMedia
+    ){
+      throw new Error(
+        'Browser tidak menyediakan akses kamera. Pastikan halaman dibuka melalui HTTPS.'
+      );
+    }
+
+    if(!scanner){
+      scanner=new Html5Qrcode('reader',{verbose:false});
+    }
+
     await scanner.start(
       {facingMode:'environment'},
       {
         fps:12,
-        qrbox:(w,h)=>({width:Math.max(180,Math.min(280,w-24)),height:Math.max(180,Math.min(280,h-24))}),
+        qrbox:(w,h)=>({
+          width:Math.max(180,Math.min(280,w-24)),
+          height:Math.max(180,Math.min(280,h-24))
+        }),
         aspectRatio:1
       },
+
       async decoded=>{
+
         if(sent)return;
+
         sent=true;
-        status('QR berhasil dibaca. Menghentikan kamera dan mengirim kode ke aplikasi...');
+
+        status(
+          'QR berhasil dibaca. Menghentikan kamera dan mengirim kode ke aplikasi...'
+        );
+
         await stopCamera();
-        const ok=sendToParent('MONEV_BARCODE_SCANNED',{code:String(decoded||'').trim()});
+
+        const ok=sendToParent(
+          'MONEV_BARCODE_SCANNED',
+          {code:String(decoded||'').trim()}
+        );
+
         if(ok){
-          status('QR berhasil dikirim. Data penerima tampil di aplikasi. Tab pemindai tetap terbuka untuk scan berikutnya.');
-          startBtn.textContent='Menunggu Scan Berikutnya';
+
+          status('QR berhasil dikirim. Kembali ke aplikasi...');
+
+          startBtn.textContent='QR Terkirim';
           startBtn.disabled=true;
-          // Coba tampilkan kembali aplikasi induk tanpa menutup tab pemindai.
-          try{window.opener.focus();}catch(e){}
+
+          // Kembalikan fokus ke aplikasi induk.
+          try{
+            window.opener.focus();
+          }catch(e){}
+
+          // Tutup tab scanner setelah kode berhasil dikirim.
+          setTimeout(()=>{
+            try{
+              window.close();
+            }catch(e){}
+          },300);
+
         }else{
+
           sent=false;
           startBtn.disabled=false;
+
         }
       },
+
       ()=>{}
     );
+
     running=true;
+
     status('Kamera aktif. Arahkan ke QR barcode.');
+
   }catch(e){
+
     const msg=e&&e.message?e.message:String(e);
+
     running=false;
-    status('Kamera belum dapat dibuka: '+msg+' Pastikan izin kamera browser diizinkan dan tidak sedang digunakan aplikasi lain.',true);
-    sendToParent('MONEV_SCANNER_ERROR',{message:msg});
+
+    status(
+      'Kamera belum dapat dibuka: '+msg+
+      ' Pastikan izin kamera browser diizinkan dan tidak sedang digunakan aplikasi lain.',
+      true
+    );
+
+    sendToParent(
+      'MONEV_SCANNER_ERROR',
+      {message:msg}
+    );
+
   }finally{
+
     starting=false;
-    if(!sent)startBtn.disabled=false;
+
+    if(!sent){
+      startBtn.disabled=false;
+      startBtn.textContent='Aktifkan Kamera';
+    }
   }
 }
+
+// Menerima perintah scan berikutnya jika tab masih terbuka.
 window.addEventListener('message',async ev=>{
+
   const origin=getAllowedParentOrigin();
+
   if(!origin||ev.origin!==origin)return;
+
   const data=ev.data||{};
+
   if(data.type==='MONEV_PREPARE_NEXT_SCAN'){
-    if(running)await stopCamera();
+
+    if(running){
+      await stopCamera();
+    }
+
     sent=false;
     pendingStart=true;
+
     startBtn.textContent='Menyiapkan Kamera...';
     startBtn.disabled=true;
+
     status('Menyiapkan kamera untuk penerima berikutnya...');
+
     if(document.visibilityState==='visible'){
       pendingStart=false;
       startCamera();
     }
   }
+
 });
+
+// Jika tab kembali terlihat, coba aktifkan kamera lagi.
 document.addEventListener('visibilitychange',()=>{
-  if(document.visibilityState==='visible' && pendingStart && !sent && !running && !starting){
+
+  if(
+    document.visibilityState==='visible'&&
+    pendingStart&&
+    !sent&&
+    !running&&
+    !starting
+  ){
     pendingStart=false;
     startCamera();
   }
+
 });
+
+// Saat tab baru dibuka dari tombol aplikasi, langsung coba kamera.
+window.addEventListener('load',()=>{
+
+  setTimeout(()=>{
+
+    if(!sent&&!running&&!starting){
+      startCamera();
+    }
+
+  },250);
+
+});
+
 async function closePage(){
+
   await stopCamera();
+
   window.close();
-  status('Kamera dihentikan. Anda dapat kembali ke tab aplikasi Database Bansos.');
+
+  status(
+    'Kamera dihentikan. Anda dapat kembali ke tab aplikasi Database Bansos.'
+  );
+
 }
 </script>
+
 </body>
 </html>
